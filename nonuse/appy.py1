@@ -1,0 +1,192 @@
+import numpy as np
+import pandas as pd
+import random
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+import tensorflow as tf
+#from keras._tf_keras.keras.models import Sequential, load_model
+from tensorflow.python.keras.models import Sequential, load_model
+from tensorflow.python.keras.layers import Dense, Dropout
+import tkinter as tk
+from tkinter import messagebox
+
+
+# Загрузка данных монстров
+def load_monster_data():
+    df = pd.read_csv('/kaggle/input/dungeons-and-dragons-5e-monsters/Dd5e_monsters.csv')
+    return preprocess_data(df)
+
+# Загрузка данных игроков
+def load_player_data():
+    return pd.read_csv("/kaggle/input/d-and-d-10k-generated-characters/ddnd_characters_new.csv")
+
+# Загрузка данных монстров
+def load_monster_data():
+    df = pd.read_csv('Dd5e_monsters.csv')
+    return preprocess_data(df)
+
+# Загрузка данных игроков
+def load_player_data():
+    return pd.read_csv("ddnd_characters_new.csv")
+
+# Загрузка сохраненных моделей
+model_monsters = load_model('model_monsters.h5')
+model_players = load_model('model_players.h5')
+
+
+# Функция для обработки данных монстров
+def preprocess_data(df):
+    df['Race'] = df['Race + alignment'].apply(lambda x: x.split(',')[0].split(' (')[0])
+    df['Alignment'] = df['Race + alignment'].apply(lambda x: x.split(',')[1].split(' (')[0])
+    df['HP'] = df['HP'].apply(lambda x: int(x.split(' (')[0]))
+    df['Armor'] = df['Armor'].apply(lambda x: int(x.split(' (')[0]))
+    df['Challenge Rating'] = df['Challenge rating  (XP)'].apply(
+        lambda x: float(x.split(' (')[0]) if '/' not in x else float(eval(x.split(' (')[0])))
+    df['XP'] = df['Challenge rating  (XP)'].apply(lambda x: int(x.split('(')[1].split(' XP')[0].replace(',', '')))
+    df = df.drop(['Race + alignment', 'Challenge rating  (XP)'], axis=1)
+    return df
+
+
+df = preprocess_data(df)
+
+# Загрузка таблицы опыта
+xp_table = {
+    'Easy': [25, 50, 75, 125, 250, 300, 400, 500, 600, 800, 1000, 1100, 1200, 1400, 1600, 2000, 2100, 2400, 2800],
+    'Medium': [50, 100, 150, 250, 500, 600, 800, 1000, 1200, 1600, 2000, 2200, 2500, 2800, 3200, 3900, 4200, 4900,
+               5700],
+    'Hard': [75, 150, 225, 375, 750, 900, 1200, 1500, 1800, 2400, 3000, 3400, 3800, 4300, 4800, 5900, 6300, 7300, 8500],
+    'Deadly': [100, 200, 300, 500, 1100, 1300, 1800, 2000, 2400, 3200, 3900, 4500, 5000, 5700, 6400, 7900, 8500, 10000,
+               11500]
+}
+
+
+# Функция для расчета опыта
+def calculate_xp_threshold(player_levels):
+    xp_easy = sum(xp_table['Easy'][level - 1] for level in player_levels)
+    xp_medium = sum(xp_table['Medium'][level - 1] for level in player_levels)
+    xp_hard = sum(xp_table['Hard'][level - 1] for level in player_levels)
+    xp_deadly = sum(xp_table['Deadly'][level - 1] for level in player_levels)
+    return xp_easy, xp_medium, xp_hard, xp_deadly
+
+
+"""
+# Функция для расчета характеристик игроков
+def calculate_player_stats(stats_df, n_players, player_levels):
+    player_df_filtered = stats_df[stats_df['Level'].isin(player_levels)]
+    avg_hp = player_df_filtered['HP'].mean()
+    avg_strength = player_df_filtered['Strength'].mean()
+    avg_dexterity = player_df_filtered['Dexterity'].mean()
+    avg_constitution = player_df_filtered['Constitution'].mean()
+    avg_intelligence = player_df_filtered['Intelligence'].mean()
+    avg_wisdom = player_df_filtered['Wisdom'].mean()
+    avg_charisma = player_df_filtered['Charisma'].mean()
+    return avg_hp, avg_strength, avg_dexterity, avg_constitution, avg_intelligence, avg_wisdom, avg_charisma
+"""
+
+
+# Функция для генерации случайных столкновений
+def generate_encounter(n_players, player_levels, n_monsters, difficulty):
+    xp_easy, xp_medium, xp_hard, xp_deadly = calculate_xp_threshold(player_levels)
+
+    if difficulty == 'Easy':
+        threshold = xp_easy
+        min_difficulty = 0
+        max_difficulty = xp_easy
+    elif difficulty == 'Medium':
+        threshold = xp_medium
+        min_difficulty = xp_easy
+        max_difficulty = xp_medium
+    elif difficulty == 'Hard':
+        threshold = xp_hard
+        min_difficulty = xp_medium
+        max_difficulty = xp_hard
+    elif difficulty == 'Deadly':
+        threshold = xp_deadly
+        min_difficulty = xp_hard
+        max_difficulty = xp_deadly
+    else:
+        raise ValueError("Invalid difficulty level. Choose from 'Easy', 'Medium', 'Hard', 'Deadly'.")
+
+    min_threshold = min_difficulty
+    max_threshold = max_difficulty
+
+    selected_monsters = []
+    while len(selected_monsters) < n_monsters:
+        monster = random.choice(df['Name'])
+        monster_xp = df.loc[df['Name'] == monster, 'XP'].values[0]
+        if min_threshold <= monster_xp <= max_threshold:
+            selected_monsters.append(monster)
+
+    print(f"Selected monsters: {selected_monsters}")
+    print(f"Min Max: {min_threshold} {max_threshold}")
+
+    monsters_xp = sum(df.loc[df['Name'] == name, 'XP'].values[0] for name in selected_monsters)
+
+    if monsters_xp <= threshold:
+        return f"The encounter is {difficulty} — its XP value of {monsters_xp} XP is lower than the party's {difficulty} threshold of {threshold} XP.", selected_monsters
+    else:
+        return f"The encounter is too difficult — its XP value of {monsters_xp} XP exceeds the party's {difficulty} threshold of {threshold} XP.", selected_monsters
+
+
+# Пример использования модели для предсказания сложности встречи
+def predict_encounter_difficulty(model_monsters, model_players, n_players, player_levels, n_monsters, difficulty,
+                                 selected_monsters):
+    xp_easy, xp_medium, xp_hard, xp_deadly = calculate_xp_threshold(player_levels)
+
+    if difficulty == 'Easy':
+        threshold = xp_easy
+    elif difficulty == 'Medium':
+        threshold = xp_medium
+    elif difficulty == 'Hard':
+        threshold = xp_hard
+    elif difficulty == 'Deadly':
+        threshold = xp_deadly
+    else:
+        raise ValueError("Invalid difficulty level. Choose from 'Easy', 'Medium', 'Hard', 'Deadly'.")
+
+    # Выбор случайных игроков
+    available_players = stats_df[stats_df['Level'].isin(player_levels)].copy()
+
+    if len(available_players) < n_players:
+        raise ValueError("Not enough players with the required levels.")
+
+    selected_players = available_players.sample(n=n_players, replace=False)['Name'].tolist()
+
+    print(f"Selected players: {selected_players}")
+
+    # Расчет характеристик выбранных игроков
+    selected_players_df = stats_df[stats_df['Name'].isin(selected_players)]
+    avg_hp = selected_players_df['HP'].mean()
+    avg_strength = selected_players_df['Strength'].mean()
+    avg_dexterity = selected_players_df['Dexterity'].mean()
+    avg_constitution = selected_players_df['Constitution'].mean()
+    avg_intelligence = selected_players_df['Intelligence'].mean()
+    avg_wisdom = selected_players_df['Wisdom'].mean()
+    avg_charisma = selected_players_df['Charisma'].mean()
+
+    # Предсказание сложности встречи для монстров
+    selected_features_monsters = np.array(
+        [df.loc[df['Name'] == name, ['HP', 'Armor', 'Challenge Rating']].values[0] for name in selected_monsters])
+    selected_features_monsters = scaler.transform(selected_features_monsters)
+
+    predicted_xp = model_monsters.predict(selected_features_monsters).flatten()
+
+    # Сумма предсказанных значений
+    total_predicted_xp = np.sum(predicted_xp)
+
+    # Предсказание уровня игроков
+    selected_features_players = np.array([selected_players_df.loc[
+                                              selected_players_df['Name'] == name, ['HP', 'Strength', 'Dexterity',
+                                                                                    'Constitution', 'Intelligence',
+                                                                                    'Wisdom', 'Charisma']].values[0] for
+                                          name in selected_players])
+    selected_features_players = scaler_players.transform(selected_features_players)
+
+    predicted_levels = model_players.predict(selected_features_players).flatten()
+    avg_predicted_level = np.sum(predicted_levels)  # np.mean(predicted_levels)
+
+    if total_predicted_xp <= avg_predicted_level:
+        return f"The encounter is {difficulty} — its predicted XP value of {total_predicted_xp} XP is lower than the party's {difficulty} threshold of {avg_predicted_level} XP."
+    else:
+        return f"The encounter is too difficult — its predicted XP value of {total_predicted_xp} XP exceeds the party's {difficulty} threshold of {avg_predicted_level} XP."
+

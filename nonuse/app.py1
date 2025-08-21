@@ -1,0 +1,11 @@
+from tkinter import *
+
+root =Tk()
+#blank window
+
+theLabel = Label(root, text="This is start")
+theLabel.pack()
+#put and display in window
+root.mainloop()
+#window doesn't closed on start
+
